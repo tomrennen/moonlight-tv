@@ -1,4 +1,6 @@
 #include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
 #include <assert.h>
 
 #include <opus_multistream.h>
@@ -74,13 +76,22 @@ static int aud_init(int audioConfiguration, const POPUS_MULTISTREAM_CONFIGURATIO
         frame_size = opusConfig->samplesPerFrame;
         unit_size = (int) (opusConfig->channelCount * sizeof(int16_t));
         buffer = calloc(unit_size, frame_size);
-        // AC-3 wants FL, FR, FC, LFE, SL, SR. On webOS the host is asked (surround_params in session_worker.c)
-        // to deliver FL, FR, SL, SR, FC, LFE, elsewhere the decoder output already uses the AC-3 order.
-#if TARGET_WEBOS
-        static const uint8_t channel_map[6] = {0, 1, 4, 5, 2, 3};
-#else
-        static const uint8_t channel_map[6] = {0, 1, 2, 3, 4, 5};
-#endif
+        // AC-3 wants FL, FR, FC, LFE, SL, SR. Tested on an LG C9 with Sunshine/Vibeshine: the decoder output already
+        // arrives in that order despite the webOS surround_params request, so the default is the identity map.
+        // For testing other hosts it can be overridden with "map=a,b,c,d,e,f" in /tmp/moonlight-ac3.conf.
+        uint8_t channel_map[6] = {0, 1, 2, 3, 4, 5};
+        FILE *ac3_conf = fopen("/tmp/moonlight-ac3.conf", "r");
+        if (ac3_conf != NULL) {
+            int m[6];
+            if (fscanf(ac3_conf, " map = %d , %d , %d , %d , %d , %d", &m[0], &m[1], &m[2], &m[3], &m[4], &m[5]) == 6) {
+                for (int i = 0; i < 6; i++) {
+                    channel_map[i] = (uint8_t) (m[i] >= 0 && m[i] < 6 ? m[i] : i);
+                }
+            }
+            fclose(ac3_conf);
+        }
+        commons_log_info("Session", "Audio init: AC-3 channel map %d,%d,%d,%d,%d,%d", channel_map[0], channel_map[1],
+                         channel_map[2], channel_map[3], channel_map[4], channel_map[5]);
         ac3 = buffer != NULL ? ac3_encoder_create(6, opusConfig->sampleRate, AC3_BITRATE, channel_map,
                                                   ac3_frame_ready, NULL) : NULL;
         if (ac3 != NULL) {

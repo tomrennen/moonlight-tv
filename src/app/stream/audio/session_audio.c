@@ -3,10 +3,18 @@
 
 #include <opus_multistream.h>
 
+#include "config.h"
+#include "app.h"
 #include "ss4s.h"
 #include "stream/connection/session_connection.h"
 #include "stream/session_priv.h"
 #include "logging.h"
+
+#if HAVE_AC3_ENCODER
+#include "ac3_encoder.h"
+
+#define AC3_BITRATE 640000
+#endif
 
 #define SAMPLES_PER_FRAME  240
 
@@ -15,12 +23,29 @@ static SS4S_Player *player = NULL;
 static OpusMSDecoder *decoder = NULL;
 static unsigned char *buffer = NULL;
 static int frame_size = 0, unit_size = 0;
+#if HAVE_AC3_ENCODER
+static ac3_encoder_t *ac3 = NULL;
+#endif
 
 AUDIO_INFO audio_stream_info;
 
 static size_t opus_head_serialize(const OPUS_MULTISTREAM_CONFIGURATION *config, unsigned char *data);
 
 static void aud_buffers_free();
+
+#if HAVE_AC3_ENCODER
+static void ac3_frame_ready(const unsigned char *frame, size_t size, void *userdata) {
+    (void) userdata;
+    if (player != NULL) {
+        SS4S_PlayerAudioFeed(player, frame, size);
+    }
+}
+
+static bool ac3_wanted(const POPUS_MULTISTREAM_CONFIGURATION opusConfig) {
+    return app_configuration->surround_ac3 && opusConfig->channelCount == 6 &&
+           (session->audio_cap.codecs & SS4S_AUDIO_AC3);
+}
+#endif
 
 static int aud_init(int audioConfiguration, const POPUS_MULTISTREAM_CONFIGURATION opusConfig, void *context,
                     int arFlags) {
@@ -38,6 +63,40 @@ static int aud_init(int audioConfiguration, const POPUS_MULTISTREAM_CONFIGURATIO
             .sampleRate = opusConfig->sampleRate,
             .samplesPerFrame = SAMPLES_PER_FRAME,
     };
+#if HAVE_AC3_ENCODER
+    if (ac3_wanted(opusConfig)) {
+        int rc;
+        decoder = opus_multistream_decoder_create(opusConfig->sampleRate, opusConfig->channelCount, opusConfig->streams,
+                                                  opusConfig->coupledStreams, opusConfig->mapping, &rc);
+        if (rc != 0) {
+            return rc;
+        }
+        frame_size = opusConfig->samplesPerFrame;
+        unit_size = (int) (opusConfig->channelCount * sizeof(int16_t));
+        buffer = calloc(unit_size, frame_size);
+        // AC-3 wants FL, FR, FC, LFE, SL, SR. On webOS the host is asked (surround_params in session_worker.c)
+        // to deliver FL, FR, SL, SR, FC, LFE, elsewhere the decoder output already uses the AC-3 order.
+#if TARGET_WEBOS
+        static const uint8_t channel_map[6] = {0, 1, 4, 5, 2, 3};
+#else
+        static const uint8_t channel_map[6] = {0, 1, 2, 3, 4, 5};
+#endif
+        ac3 = buffer != NULL ? ac3_encoder_create(6, opusConfig->sampleRate, AC3_BITRATE, channel_map,
+                                                  ac3_frame_ready, NULL) : NULL;
+        if (ac3 != NULL) {
+            codec = SS4S_AUDIO_AC3;
+            info.samplesPerFrame = 1536;
+            commons_log_info("Session", "Audio init: re-encoding 5.1 to AC-3 at %d kbps", AC3_BITRATE / 1000);
+        } else {
+            commons_log_warn("Session", "Audio init: AC-3 encoder unavailable, falling back to PCM");
+        }
+        if (buffer == NULL) {
+            commons_log_error("Session", "Audio init: failed to allocate decode buffer");
+            aud_buffers_free();
+            return -1;
+        }
+    } else
+#endif
     if (session->audio_cap.codecs & SS4S_AUDIO_OPUS && SS4S_GetAudioPreferredCodecs(&info) & SS4S_AUDIO_OPUS) {
         codec = SS4S_AUDIO_OPUS;
         decoder = NULL;
@@ -100,6 +159,10 @@ static void aud_cleanup() {
 }
 
 static void aud_buffers_free() {
+#if HAVE_AC3_ENCODER
+    ac3_encoder_destroy(ac3);
+    ac3 = NULL;
+#endif
     if (decoder != NULL) {
         opus_multistream_decoder_destroy(decoder);
         decoder = NULL;
@@ -112,6 +175,15 @@ static void aud_feed(char *sampleData, int sampleLength) {
     if (decoder != NULL) {
         int decode_len = opus_multistream_decode(decoder, (unsigned char *) sampleData, sampleLength,
                                                  (opus_int16 *) buffer, frame_size, 0);
+        if (decode_len <= 0) {
+            return;
+        }
+#if HAVE_AC3_ENCODER
+        if (ac3 != NULL) {
+            ac3_encoder_feed(ac3, (const int16_t *) buffer, decode_len);
+            return;
+        }
+#endif
         SS4S_PlayerAudioFeed(player, buffer, unit_size * decode_len);
     } else {
         SS4S_PlayerAudioFeed(player, (unsigned char *) sampleData, sampleLength);

@@ -42,6 +42,8 @@ typedef struct app_settings_t {
     char *decoder;
     char *audio_backend;
     char *audio_device;
+    /* Re-encode 5.1 to AC-3 so TVs that only forward Dolby bitstreams to a soundbar play real surround. */
+    bool surround_ac3;
     char *language;
     bool sops;
     bool localaudio;

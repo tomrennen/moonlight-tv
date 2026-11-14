@@ -343,7 +343,14 @@ static void libs_init(app_t *app, int argc, char *argv[]) {
     };
     SS4S_Init(argc, argv, &ss4s_config);
 
-    SS4S_GetAudioCapabilitiesByCodecs(&app->ss4s.audio_cap, SS4S_AUDIO_PCM_S16LE | SS4S_AUDIO_OPUS);
+    SS4S_AudioCodec wanted_audio_codecs = SS4S_AUDIO_PCM_S16LE | SS4S_AUDIO_OPUS;
+#if HAVE_AC3_ENCODER
+    if (app_configuration->surround_ac3) {
+        // Asking for AC-3 lets modules that only do multichannel as a bitstream (webOS 4 NDL) report 6 channels.
+        wanted_audio_codecs |= SS4S_AUDIO_AC3;
+    }
+#endif
+    SS4S_GetAudioCapabilitiesByCodecs(&app->ss4s.audio_cap, wanted_audio_codecs);
     SS4S_GetVideoCapabilities(&app->ss4s.video_cap);
 
 

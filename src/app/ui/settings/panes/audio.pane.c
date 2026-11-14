@@ -115,6 +115,14 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
                                               &app_configuration->stream.audioConfiguration, NULL);
     lv_obj_set_width(ch_dropdown, LV_PCT(100));
 
+#if HAVE_AC3_ENCODER
+    lv_obj_t *ac3_checkbox = pref_checkbox(view, locstr("Send surround as Dolby Digital (AC-3)"),
+                                           &app_configuration->surround_ac3, false);
+    lv_obj_add_event_cb(ac3_checkbox, module_changed_cb, LV_EVENT_VALUE_CHANGED, controller);
+    pref_desc_label(view, locstr("For TVs that only pass surround to a soundbar as Dolby. Adds about 40 ms of "
+                                 "audio delay. Restart the app after changing."), false);
+#endif
+
     lv_obj_add_event_cb(adec_dropdown, module_changed_cb, LV_EVENT_VALUE_CHANGED, controller);
 
     return view;

@@ -168,6 +168,20 @@ if (NOT OPUS_FOUND)
     list(POP_BACK CMAKE_MESSAGE_INDENT)
 endif ()
 
+# Optional AC-3 encoder for surround over Dolby Digital passthrough. Point PKG_CONFIG_PATH at a (static) FFmpeg
+# build that contains the ac3_fixed or ac3 encoder to enable it.
+option(ENABLE_AC3_ENCODER "Re-encode 5.1 audio to AC-3 when libavcodec is available" ON)
+set(HAVE_AC3_ENCODER OFF)
+if (ENABLE_AC3_ENCODER)
+    pkg_check_modules(AC3ENC IMPORTED_TARGET libavcodec libavutil)
+    if (AC3ENC_FOUND)
+        set(HAVE_AC3_ENCODER ON)
+        message(STATUS "AC-3 encoder: libavcodec ${AC3ENC_libavcodec_VERSION}")
+    else ()
+        message(STATUS "AC-3 encoder: libavcodec not found, disabled")
+    endif ()
+endif ()
+
 pkg_check_modules(INIH inih)
 if (NOT INIH_FOUND)
     list(APPEND CMAKE_MESSAGE_INDENT "  ")
@@ -274,6 +288,15 @@ target_link_libraries(moonlight-lib PUBLIC lv_gridview lv_sdl_img)
 
 target_include_directories(moonlight-lib SYSTEM PUBLIC ${OPUS_INCLUDE_DIRS})
 target_link_libraries(moonlight-lib PUBLIC ${OPUS_LIBRARIES})
+if (HAVE_AC3_ENCODER)
+    # Static FFmpeg archives need their own transitive dependencies (libm etc.) from the .pc files.
+    target_include_directories(moonlight-lib SYSTEM PUBLIC ${AC3ENC_STATIC_INCLUDE_DIRS})
+    target_link_directories(moonlight-lib PUBLIC ${AC3ENC_STATIC_LIBRARY_DIRS})
+    # FFmpeg's .pc adds -latomic, but nothing on ARMv7 needs it and older webOS images may not ship the library.
+    set(AC3ENC_LINK_LIBRARIES ${AC3ENC_STATIC_LIBRARIES})
+    list(REMOVE_ITEM AC3ENC_LINK_LIBRARIES atomic)
+    target_link_libraries(moonlight-lib PUBLIC ${AC3ENC_LINK_LIBRARIES})
+endif ()
 
 target_include_directories(moonlight-lib SYSTEM PUBLIC ${MBEDTLS_INCLUDE_DIRS})
 target_link_libraries(moonlight-lib PUBLIC ${MBEDCRYPTO_LIBRARY} ${MBEDX509_LIBRARY})

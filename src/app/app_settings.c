@@ -61,6 +61,7 @@ void settings_initialize(app_settings_t *config, char *conf_dir) {
     set_string(&config->audio_backend, "auto");
     set_string(&config->decoder, "auto");
     config->audio_device = NULL;
+    config->surround_ac3 = true;
     config->sops = true;
     config->localaudio = false;
     config->fullscreen = true;
@@ -149,6 +150,7 @@ bool settings_save(app_settings_t *config) {
         ini_write_string(fp, "device", config->audio_device);
     }
     ini_write_string(fp, "surround", serialize_audio_config(config->stream.audioConfiguration));
+    ini_write_bool(fp, "surround_ac3", config->surround_ac3);
 
     if (!config->fullscreen) {
         ini_write_section(fp, "window");
@@ -279,6 +281,8 @@ static int settings_parse(app_settings_t *config, const char *section, const cha
         config->av1 = INI_IS_TRUE(value);
     } else if (INI_NAME_MATCH("hdr")) {
         config->hdr = INI_IS_TRUE(value);
+    } else if (INI_FULL_MATCH("audio", "surround_ac3")) {
+        config->surround_ac3 = INI_IS_TRUE(value);
     } else if (INI_NAME_MATCH("surround")) {
         config->stream.audioConfiguration = parse_audio_config(value);
     } else if (INI_NAME_MATCH("sops")) {

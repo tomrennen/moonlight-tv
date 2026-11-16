@@ -400,6 +400,9 @@ static void coverloader_run_on_main(img_loader_t *loader, img_loader_run_on_main
 }
 
 static void img_loader_start_cb(coverloader_req_t *req) {
+    if (req->target == NULL || !lv_obj_is_valid(req->target)) {
+        return;
+    }
     appitem_viewholder_t *holder = req->target->user_data;
     img_set_cover(req->target, NULL);
     lv_obj_add_flag(holder->title, LV_OBJ_FLAG_HIDDEN);
@@ -408,11 +411,15 @@ static void img_loader_start_cb(coverloader_req_t *req) {
 static void img_loader_result_cb(coverloader_req_t *req) {
     req->task = NULL;
     coverloader_t *loader = req->loader;
-    if (req->target == NULL) {
+    // The target can already be gone if its delete notification was lost; never touch a deleted object.
+    if (req->target == NULL || !lv_obj_is_valid(req->target)) {
         goto done;
     }
 
-    lv_obj_remove_event_cb(req->target, target_deleted_cb);
+    // Several requests can be attached to the same tile (a new one replaces a pending one), so remove only this
+    // request's delete callback. Removing by function alone could strip another request's callback, which then
+    // never learns the tile was deleted and later writes into freed memory.
+    lv_obj_remove_event_cb_with_user_data(req->target, target_deleted_cb, req);
     appitem_viewholder_t *holder = req->target->user_data;
     img_set_cover(req->target, req->src);
     if (req->src) {
@@ -427,8 +434,8 @@ static void img_loader_result_cb(coverloader_req_t *req) {
 }
 
 static void img_loader_cancel_cb(coverloader_req_t *req) {
-    if (req->target) {
-        lv_obj_remove_event_cb(req->target, target_deleted_cb);
+    if (req->target && lv_obj_is_valid(req->target)) {
+        lv_obj_remove_event_cb_with_user_data(req->target, target_deleted_cb, req);
     }
     req->task = NULL;
     coverloader_t *loader = req->loader;

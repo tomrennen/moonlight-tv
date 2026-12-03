@@ -12,7 +12,8 @@
 	url = https://github.com/ThrowTheSwitch/Unity.git
 [submodule "third_party/ss4s"]
 	path = third_party/ss4s
-	url = https://github.com/mariotaku/ss4s.git
+	url = https://github.com/tomrennen/ss4s.git
+	branch = ac3-surround
 [submodule "third_party/commons"]
 	path = third_party/commons
 	url = https://github.com/mariotaku/commons-c.git

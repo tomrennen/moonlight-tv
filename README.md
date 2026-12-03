@@ -76,12 +76,49 @@ paired hosts and settings. Install the `.ipk` with
 [dev-manager-desktop](https://github.com/webosbrew/dev-manager-desktop) or `ares-install`. To go back, install the
 official IPK from the [upstream releases](https://github.com/mariotaku/moonlight-tv/releases/latest) over it.
 
-### Status
+### Confirmed to work with
 
-This is experimental and tested on one setup only: LG OLED55C9 (webOS 4.5) with a JBL Bar 800 on eARC, streaming
-from a Sunshine-based host that sends 5.1 Opus. Things to check on your own setup: whether the soundbar reports Dolby
-instead of PCM, whether the rear speakers only play rear channels (for example with a 5.1 channel test), crackling,
-and A/V sync in games.
+| Component | Version                                                               |
+|-----------|-----------------------------------------------------------------------|
+| TV        | LG OLED55C9 (C9 series)                                               |
+| webOS     | webOS 4                                                               |
+| Host      | [Vibeshine](https://github.com/Nonary/vibeshine) 2.2.0+, streaming 5.1 |
+| Audio     | Soundbar on HDMI eARC (JBL Bar 800)                                   |
+
+On the TV, set the sound output to the eARC device with digital audio output on *Pass Through*.
+
+This is still experimental and has only been confirmed on the setup above. Other webOS versions, TV models and hosts
+may work, but have not been tested. Things to check on your own setup: whether the soundbar reports Dolby instead of
+PCM, whether the rear speakers only play rear channels (for example with a 5.1 channel test), crackling, and A/V sync
+in games.
+
+### How to build with AI
+
+The changes in this fork were made with an AI coding agent ([Claude Code](https://claude.com/claude-code)), and you
+can use one the same way to build the app or adapt it to your own TV. You need a Linux environment for the toolchain
+(on Windows, WSL with Ubuntu works).
+
+1. Start the agent in an empty folder in WSL or Linux.
+2. Give it a prompt like this one, adjusted to your setup:
+
+   ```text
+   Build Moonlight TV for webOS from https://github.com/tomrennen/moonlight-tv (branch ac3-surround).
+   Clone it with --recurse-submodules. Install the buildroot-nc4 webOS toolchain
+   (arm-webos-linux-gnueabi_sdk-buildroot from github.com/openlgtv/buildroot-nc4 releases) to /opt.
+   Cross-compile a minimal static FFmpeg (only the ac3_fixed and ac3 encoders plus libavutil) into the
+   toolchain sysroot under /usr/local, as described in the README. Then run scripts/webos/easy_build.sh
+   with -DCMAKE_BUILD_TYPE=Release -DENABLE_AC3_ENCODER=ON and PKG_CONFIG_PATH pointing at the FFmpeg
+   pkgconfig folder. Confirm HAVE_AC3_ENCODER is set in config.h and that an .ipk is produced.
+   My TV is an LG <model> on webOS <version>; my host is <host and version>.
+   ```
+
+3. Let it run the build and fix any problems it hits. Expect it to take a while the first time, mostly to download
+   the toolchain and build FFmpeg.
+4. Install the resulting `.ipk` as described above, and test with the checklist from the previous section.
+
+If something doesn't work on your setup (for example stereo instead of 5.1, or wrong channel order), describe what
+you hear and give the agent the app log. It can then change the code on a branch of its own. Don't give the agent
+your TV's password. If it needs the TV, add an SSH key yourself or install the package by hand.
 
 ---
 
